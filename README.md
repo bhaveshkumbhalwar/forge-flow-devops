@@ -1,25 +1,58 @@
-# FlowForge — DevOps Capstone
+# FlowForge — Unified DevOps Platform
 
-FlowForge is a project and task management web application used to demonstrate an automated DevOps workflow. The project combines application development, containerization, continuous integration and deployment, deployment rollback, and monitoring.
+FlowForge is a full-stack DevOps management platform combining project and task tracking, GitHub repository management, 5-stage CI/CD pipelines, multi-environment deployments with production safeguards & rollbacks, Docker container management, live system monitoring, incident management, and DORA analytics.
 
 ## Key Features
 
-### Application
-- User registration, login, and logout
-- Private projects and account-specific tasks
-- Task creation, editing, deletion, and status updates
-- Task priorities, due dates, search, and filters
-- Dashboard totals and project completion progress
-- Health, readiness, application information, and metrics endpoints
+### Workspace
+- **Overview Dashboard**: Unified metrics, active pipeline counts, deployment status, and real-time activity log.
+- **Projects**: Portfolio management with automatic task progress calculation.
+- **Tasks**: Priority management, due dates, statuses (`todo`, `in_progress`, `done`), filtering, and search.
 
 ### DevOps
-- Automated CI/CD using Jenkins
-- GitHub-based source control and webhook-triggered builds
-- Docker image build and containerized deployment
-- Automated application tests
-- Versioned deployments and automatic rollback on deployment failure
-- Prometheus metrics collection
-- Grafana dashboards for application monitoring
+- **GitHub Integration**: Connect GitHub personal access tokens, explore repositories, view branches, and inspect recent commits.
+- **CI/CD Pipelines**: Automated 5-stage workflows (`source` → `build` → `test` → `docker` → `deploy`) with live status logs, cancel, and retry.
+- **Deployments**: Track multi-environment deployments (`development`, `staging`, `production`) with built-in production safety confirmations and instant rollbacks.
+- **Containers**: Real-time Docker container status, container lifecycle operations (`start`, `stop`, `restart`), and live container log streaming.
+- **Infrastructure**: Hardware monitoring (CPU, RAM, Disk, Uptime) and host service discovery (Node.js, Docker, Terraform, SQLite).
+
+### Operations
+- **Monitoring**: Live health checks across all system layers and background snapshotting.
+- **Incidents & Alerts**: Report incidents with severity levels, add investigation notes, and track resolution timelines.
+- **Analytics**: DORA metrics including Deployment Frequency, Change Failure Rate, Pipeline Reliability, and MTTR (Mean Time to Recovery).
+
+### System
+- **Settings**: Profile configuration, GitHub connection status, and complete audit activity logging.
+- **API Documentation**: Detailed endpoint documentation available in [API.md](file:///Users/bhavesh/sem_5_projects/devops_project/API.md).
+
+## GitHub Integration Setup
+
+FlowForge connects directly to GitHub using a Personal Access Token (PAT) to enable repository synchronization, branch and commit discovery, and pipeline integration.
+
+### 1. Generating a Token on GitHub
+1. Navigate to **GitHub → Settings → Developer Settings → Personal Access Tokens** (or use [github.com/settings/tokens/new](https://github.com/settings/tokens/new)).
+2. Select scopes:
+   - **`repo`** (Full control of private repositories)
+   - **`read:user`** (Read user profile data)
+3. Set an appropriate expiration date and generate the token.
+
+### 2. Connecting in FlowForge
+1. Open FlowForge and click **Repositories** in the sidebar.
+2. Click **Connect GitHub**.
+3. In the modal, paste your Personal Access Token and click **Verify & Connect**.
+4. FlowForge verifies the token against GitHub's official API (`/user` and `/user/repos`), verifies repository access, and securely encrypts the token at rest.
+
+### 3. Security Highlights
+- **AES-256 Encryption**: Tokens are encrypted at rest on the server using AES-256 with a key derived from `SESSION_SECRET` or `ENCRYPTION_KEY`.
+- **Zero Frontend Storage**: Tokens are **never** stored in browser `localStorage`, `sessionStorage`, or cookies.
+- **No Response Leakage**: Token strings are excluded from all API responses and logs.
+- **Immediate Disconnect**: Clicking **Disconnect** purges the encrypted credentials from the database and stops any further API calls.
+
+### 4. Linking Repositories to Pipelines
+1. In the **Repositories** page, click **＋ Add / Sync Repository** to import repositories from your GitHub account into FlowForge.
+2. Click **＋ Pipeline** on any repository card (or open **Pipelines → ＋ New Pipeline**).
+3. The pipeline modal automatically selects the repository and defaults to its primary branch (e.g. `main`).
+4. Running the pipeline executes the 5-stage workflow referencing the selected repository.
 
 ## Technology Stack
 
@@ -180,7 +213,11 @@ Never commit `.env` files, credentials, or database files.
 ---
 
 **Project:** FlowForge DevOps Capstone
+<<<<<<< HEAD
 **Repository:** https://github.com/bhavesh/flowforge-devops-capstone
+=======
+**Repository:** https://github.com/bhaveshkumbhalwar/flowforge-devops-capstone
+>>>>>>> 44f1e58 (update the ui and added new features)
 
 ## Repository Structure
 

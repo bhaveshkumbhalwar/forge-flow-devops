@@ -585,21 +585,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .modal .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 
-/* ---------- Footer ---------- */
-.main-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 18px 28px;
-  font-size: 12px;
-  color: var(--muted);
-  border-top: 1px solid var(--line);
-  background: var(--panel);
-  flex-wrap: wrap;
-}
-.main-footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
-.main-footer a:hover { text-decoration: underline; }
-
 /* ---------- Responsive ---------- */
 @media (max-width: 1024px) {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
@@ -631,5 +616,194 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   .welcome-row h1 { font-size: 22px; }
   .filter-bar input { min-width: 100%; }
 }
-path">
-/Users/bhavesh/sem_5_projects/devops_project/public/styles.css
+
+/* ---------- DevOps Platform Additions ---------- */
+.stats-grid {
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+}
+.stat-icon.blue-bg { background: #eff6ff; color: #2563eb; }
+.stat-icon.red-bg { background: var(--danger-soft); color: var(--danger); }
+
+.project-grid, .repo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+}
+
+.repo-card {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 14px;
+  background: var(--panel-soft);
+  transition: border-color .15s, transform .15s;
+}
+.repo-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+.status-green { background: var(--success-soft); color: #059669; }
+.status-blue { background: #eff6ff; color: #2563eb; }
+.status-red { background: var(--danger-soft); color: var(--danger); }
+.status-yellow { background: var(--warn-soft); color: #d97706; }
+.status-orange { background: #fff7ed; color: #ea580c; }
+.status-gray { background: #f1f5f9; color: #475569; }
+
+.activity-list { display: flex; flex-direction: column; gap: 10px; max-height: 320px; overflow-y: auto; }
+.activity-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft);
+}
+.activity-icon { font-size: 15px; line-height: 1.3; flex-shrink: 0; }
+.activity-copy { flex: 1; min-width: 0; }
+.activity-copy strong { display: block; font-size: 13px; }
+.activity-copy small { color: var(--muted); font-size: 11px; }
+
+.branch-item, .commit-item {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.branch-item:last-child, .commit-item:last-child { border-bottom: 0; }
+.commit-list { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-soft); margin-top: 8px; }
+.commit-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.commit-item span { flex: 1; min-width: 180px; }
+
+/* Pipeline stage flow */
+.stage-row td { background: var(--panel-soft); padding: 16px !important; }
+.stage-flow {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.stage-block {
+  flex: 1;
+  min-width: 130px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.stage-block.stage-success { border-color: #a7f3d0; }
+.stage-block.stage-failed { border-color: #fecaca; }
+.stage-block.stage-running { border-color: #bfdbfe; }
+.stage-name { font-weight: 700; font-size: 13px; }
+.stage-arrow { display: flex; align-items: center; color: var(--muted); font-weight: 700; }
+.stage-logs {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-x: auto;
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.health-check-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel-soft);
+  margin-bottom: 8px;
+}
+.health-check-item:last-child { margin-bottom: 0; }
+
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.mini-bar {
+  display: flex;
+  height: 8px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.mini-bar-fill { height: 100%; transition: width .3s ease; }
+.mini-bar-success { background: var(--success); }
+.mini-bar-failed { background: var(--danger); }
+
+.chart-wrap {
+  width: 100%;
+  min-height: 170px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.chart-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 140px;
+  padding: 10px 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+.chart-col {
+  flex: 1;
+  min-width: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  gap: 2px;
+}
+.chart-bar {
+  width: 100%;
+  max-width: 28px;
+  border-radius: 4px 4px 0 0;
+  transition: opacity .15s;
+}
+.chart-bar:hover { opacity: 0.8; }
+.chart-bar.ok { background: var(--accent); }
+.chart-bar.good { background: var(--success); }
+.chart-bar.bad { background: var(--danger); }
+.chart-labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+.loading {
+  padding: 24px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: var(--panel-soft);
+  border: 1px solid var(--line);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
