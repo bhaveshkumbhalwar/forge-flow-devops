@@ -1,0 +1,38 @@
+groups:
+  - name: flowforge_alerts
+    rules:
+      - alert: FlowForgeServiceDown
+        expr: up{job="flowforge"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "FlowForge service is down"
+          description: "FlowForge target has been unreachable for more than 1 minute."
+
+      - alert: HighHttpErrorRate
+        expr: sum(rate(http_requests_total{status_code=~"5.."}[2m])) / (sum(rate(http_requests_total[2m])) > 0) * 100 > 5
+        for: 1m
+        labels:
+          severity: high
+        annotations:
+          summary: "Elevated HTTP 5xx error rate"
+          description: "HTTP 5xx error rate is above 5%."
+
+      - alert: HighHttpLatency
+        expr: histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le)) > 1.0
+        for: 2m
+        labels:
+          severity: medium
+        annotations:
+          summary: "High HTTP request latency (p95 > 1s)"
+          description: "95th percentile HTTP latency exceeded 1.0 second over 5 minutes."
+
+      - alert: HighMemoryUsage
+        expr: flowforge_memory_rss_bytes / (1024 * 1024) > 500
+        for: 5m
+        labels:
+          severity: medium
+        annotations:
+          summary: "Elevated memory consumption (RSS > 500MB)"
+          description: "FlowForge resident memory usage exceeds 500MB."

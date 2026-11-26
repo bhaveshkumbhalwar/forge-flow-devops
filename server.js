@@ -28,6 +28,10 @@ app.use(
 );
 app.use(express.static(path.join(__dirname, "public")));
 
+// ── Prometheus Metrics Instrumentation ───────────────────────────────────
+const { metricsMiddleware, getMetrics } = require("./src/metrics");
+app.use(metricsMiddleware);
+
 // ── Auth middleware ──────────────────────────────────────────────────────
 const { userFor } = require("./src/routes/auth");
 
@@ -59,38 +63,21 @@ app.get("/api/info", (_req, res) =>
     hostname: os.hostname(),
   })
 );
-app.get("/api/metrics", (_req, res) => {
-  const mem = process.memoryUsage();
-  const users = db.prepare("SELECT COUNT(*) n FROM users").get().n;
-  const tasks = db.prepare("SELECT COUNT(*) n FROM tasks").get().n;
-  const pipelines = db.prepare("SELECT COUNT(*) n FROM pipelines").get().n;
-  const deployments = db.prepare("SELECT COUNT(*) n FROM deployments").get().n;
-  const incidents = db.prepare("SELECT COUNT(*) n FROM incidents").get().n;
-  res.type("text/plain; version=0.0.4; charset=utf-8").send(
-    [
-      "# HELP flowforge_uptime_seconds Process uptime",
-      "# TYPE flowforge_uptime_seconds gauge",
-      `flowforge_uptime_seconds ${process.uptime()}`,
-      "# HELP flowforge_memory_rss_bytes Resident memory",
-      "# TYPE flowforge_memory_rss_bytes gauge",
-      `flowforge_memory_rss_bytes ${mem.rss}`,
-      "# HELP flowforge_users_total Registered users",
-      "# TYPE flowforge_users_total gauge",
-      `flowforge_users_total ${users}`,
-      "# HELP flowforge_tasks_total Tasks stored",
-      "# TYPE flowforge_tasks_total gauge",
-      `flowforge_tasks_total ${tasks}`,
-      "# HELP flowforge_pipelines_total Pipelines created",
-      "# TYPE flowforge_pipelines_total gauge",
-      `flowforge_pipelines_total ${pipelines}`,
-      "# HELP flowforge_deployments_total Deployments tracked",
-      "# TYPE flowforge_deployments_total gauge",
-      `flowforge_deployments_total ${deployments}`,
-      "# HELP flowforge_incidents_total Incidents tracked",
-      "# TYPE flowforge_incidents_total gauge",
-      `flowforge_incidents_total ${incidents}`,
-    ].join("\n") + "\n"
-  );
+app.get("/api/metrics", async (_req, res, next) => {
+  try {
+    const { metrics, contentType } = await getMetrics();
+    res.type(contentType).send(metrics);
+  } catch (err) {
+    next(err);
+  }
+});
+app.get("/metrics", async (_req, res, next) => {
+  try {
+    const { metrics, contentType } = await getMetrics();
+    res.type(contentType).send(metrics);
+  } catch (err) {
+    next(err);
+  }
 });
 
 // ── Overview stats (auth required) ───────────────────────────────────────

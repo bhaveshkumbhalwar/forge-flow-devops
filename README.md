@@ -114,6 +114,107 @@ npm start
 
 Open http://localhost:3000.
 
+## Prometheus & Grafana Observability Integration
+
+FlowForge features a fully automated Prometheus & Grafana observability stack with auto-provisioned dashboards and alert rules.
+
+### 1. Architecture Overview
+```text
+FlowForge Application (port 3000)
+       │
+       ├─► /api/metrics (Prometheus scrape endpoint, prom-client)
+       │         ▲
+       │         │ (scrapes every 15s)
+       │   Prometheus (port 9090)
+       │         │
+       │         ├─► Alert Rules (FlowForgeServiceDown, HighErrorRate, HighLatency)
+       │         ▼
+       │   Grafana (port 3001)
+       │         └─► Auto-provisioned "FlowForge DevOps Platform" Dashboard
+       │
+       └─◄ POST /api/monitoring/alerts/webhook (Alertmanager auto-incident creation)
+```
+
+### 2. Metrics Collected
+
+#### HTTP Traffic & Latency
+- `http_requests_total{method, route, status_code}`: Request counter with normalized routes to prevent cardinality explosion (e.g. `/api/projects/:id`).
+- `http_request_duration_seconds{method, route, status_code}`: Request duration histogram (p50, p95, p99).
+- `http_requests_in_flight{method}`: Real-time gauge of active concurrent requests.
+
+#### System & Node.js Runtime
+- `flowforge_uptime_seconds`: Application uptime.
+- `flowforge_memory_rss_bytes`: Process resident memory.
+- `flowforge_process_cpu_user_seconds_total`: Process CPU usage.
+- `flowforge_nodejs_heap_size_used_bytes`: V8 heap allocation.
+
+#### FlowForge DevOps Business Metrics
+- `flowforge_projects_total`: Total active projects.
+- `flowforge_tasks_total`: Total tasks tracked.
+- `flowforge_pipelines_total`: Pipelines configured.
+- `flowforge_pipeline_runs_total{status}`: Pipeline execution history.
+- `flowforge_deployments_total{status}`: Deployments by environment.
+- `flowforge_incidents_total{status, severity}`: Incident status tracking.
+
+### 3. Starting the Monitoring Stack with Docker Compose
+
+Configure your `.env` file (or use defaults):
+```bash
+GRAFANA_ADMIN_PASSWORD=admin
+```
+
+Start all services:
+```bash
+docker compose up -d
+```
+
+Check running containers:
+```bash
+docker compose ps
+```
+
+| Service | Host Port | Internal Port | Description |
+| :--- | :--- | :--- | :--- |
+| **FlowForge App** | `http://localhost:3000` | `3000` | Application UI & API |
+| **Prometheus** | `http://localhost:9090` | `9090` | Metrics scraper & PromQL console |
+| **Grafana** | `http://localhost:3001` | `3000` | Monitoring dashboards (`admin` / `admin`) |
+
+View logs:
+```bash
+docker compose logs -f prometheus
+docker compose logs -f grafana
+```
+
+Stop services:
+```bash
+docker compose down
+```
+
+### 4. Automated Alert Rules & Incident Integration
+Alert rules are defined in `monitoring/prometheus/alert.rules.yml`:
+- **FlowForgeServiceDown**: Triggered if target is unreachable (`up == 0`) for > 1 minute.
+- **HighHttpErrorRate**: Triggered if 5xx errors exceed 5% over 2 minutes.
+- **HighHttpLatency**: Triggered if 95th percentile latency exceeds 1.0s over 5 minutes.
+- **HighMemoryUsage**: Triggered if memory RSS exceeds 500MB for > 5 minutes.
+
+Alerts delivered to `POST /api/monitoring/alerts/webhook` automatically open incidents in FlowForge's Incident Management view, track notes, and auto-resolve when the condition clears.
+
+## Docker & Container Management Architecture
+
+FlowForge provides real-time container management with non-blocking asynchronous I/O:
+- **Direct Engine API via Unix Domain Socket**: Queries Docker Engine via `/var/run/docker.sock` over HTTP with zero external CLI dependencies.
+- **Fail-Fast Availability**: Caches Docker Engine availability status with an 8-second TTL. If Docker is offline or unmounted, requests return immediately without blocking Express.
+- **Authentication Safeguard**: All container endpoints strictly enforce session authentication prior to any Docker socket query.
+- **Security & Permissions**:
+  - In Docker Compose, the host Docker socket (`/var/run/docker.sock`) is by default commented out for security.
+  - For local development container management inside Docker Compose, mount the socket as read-only (`:ro`) in `docker-compose.yml`:
+    ```yaml
+    volumes:
+      - taskflow_data:/app/data
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ```
+  - Note: In shared or production environments, avoid mounting the Docker socket to minimize root escalation risks.
+
 ## Run with Docker Compose
 Configure the required variables in `.env`, including `GRAFANA_ADMIN_PASSWORD`.
 ```bash

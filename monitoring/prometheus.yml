@@ -1,7 +1,20 @@
 global:
   scrape_interval: 15s
+  evaluation_interval: 15s
+  scrape_timeout: 10s
+
+rule_files:
+  - "prometheus/alert.rules.yml"
+
 scrape_configs:
-  - job_name: taskflow
-    metrics_path: /api/metrics
+  - job_name: "flowforge"
+    metrics_path: "/api/metrics"
     static_configs:
-      - targets: ["taskflow:3000"]
+      - targets: ["taskflow:3000", "host.docker.internal:3000"]
+        labels:
+          app: "flowforge"
+          env: "production"
+
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]

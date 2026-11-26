@@ -296,10 +296,34 @@ npm test
 
 | Method | Endpoint | Auth Required | Description |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/monitoring/system` | Yes | Real-time CPU, RAM, Disk, and system load stats |
-| `GET` | `/api/monitoring/health-checks`| Yes | Automated status checks for DB, Server, Docker, and Services |
+| `GET` | `/api/monitoring/system` | Yes | Real-time CPU, RAM, Disk, and live HTTP stats (RPS, latency, errors) |
+| `GET` | `/api/monitoring/health-checks`| Yes | Automated status checks for DB, Server, Docker, Prometheus, and Grafana |
 | `GET` | `/api/monitoring/history` | Yes | Historical snapshots of system metrics |
+| `GET` | `/api/monitoring/grafana-info` | Yes | Configured Grafana dashboard URL and availability status |
+| `POST` | `/api/monitoring/alerts/webhook` | No | Prometheus Alertmanager webhook: creates and resolves incidents automatically |
 | `GET` | `/api/infrastructure` | Yes | Detailed host machine hardware, OS, and tool availability |
+
+#### Alertmanager Webhook Payload (`POST /api/monitoring/alerts/webhook`):
+```json
+{
+  "receiver": "flowforge-webhook",
+  "status": "firing",
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "HighHttpErrorRate",
+        "severity": "high"
+      },
+      "annotations": {
+        "summary": "High HTTP 5xx error rate",
+        "description": "HTTP 5xx error rate exceeded 5% for 2 minutes."
+      },
+      "startsAt": "2026-11-26T22:00:00Z"
+    }
+  ]
+}
+```
 
 ---
 

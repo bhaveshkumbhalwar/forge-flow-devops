@@ -70,10 +70,13 @@ test("health, readiness, info, and metrics endpoints work", async () => {
 });
 
 test("protected endpoints require authentication", async () => {
-  for (const p of ["/api/projects", "/api/pipelines", "/api/deployments", "/api/incidents", "/api/analytics"]) {
+  for (const p of ["/api/projects", "/api/pipelines", "/api/deployments", "/api/containers", "/api/incidents", "/api/analytics"]) {
+    const start = Date.now();
     const r = await request(p);
+    const duration = Date.now() - start;
     assert.equal(r.status, 401);
     assert.equal(r.body.error, "Please log in first.");
+    assert.ok(duration < 250, `${p} should reject immediately without blocking event loop (took ${duration}ms)`);
   }
 });
 
@@ -335,4 +338,79 @@ test("monitoring, infrastructure, incidents, analytics, and settings", async () 
   });
   assert.equal(prof.status, 200);
   assert.equal(prof.body.user.name, "Alice Updated");
+});
+
+test("Prometheus instrumentation, route normalization, and Alertmanager webhook", async () => {
+  const { normalizeRoute, getSummaryStats } = require("../src/metrics");
+
+  // 1. Test route normalization
+  assert.equal(normalizeRoute({ originalUrl: "/api/projects/999" }), "/api/projects/:id");
+  assert.equal(normalizeRoute({ originalUrl: "/api/tasks/123" }), "/api/tasks/:id");
+  assert.equal(normalizeRoute({ originalUrl: "/api/pipelines/4/runs/88" }), "/api/pipelines/:id/runs/:runId");
+  assert.equal(normalizeRoute({ originalUrl: "/api/deployments/10/rollback" }), "/api/deployments/:id/rollback");
+
+  // 2. Query Prometheus metrics endpoint and check for HTTP metrics and default metrics
+  const res = await fetch(`${baseUrl}/api/metrics`);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.match(text, /http_requests_total/);
+  assert.match(text, /http_request_duration_seconds/);
+  assert.match(text, /flowforge_uptime_seconds/);
+  assert.match(text, /flowforge_projects_total/);
+
+  // 3. Check /metrics alias
+  const aliasRes = await fetch(`${baseUrl}/metrics`);
+  assert.equal(aliasRes.status, 200);
+
+  // 4. Test live HTTP statistics summary
+  const summary = getSummaryStats();
+  assert.equal(typeof summary.totalRequests, "number");
+  assert.ok(summary.totalRequests >= 1);
+  assert.equal(typeof summary.avgDurationMs, "number");
+
+  // 5. Test Alertmanager webhook incident creation & auto-resolution
+  const alertPayload = {
+    alerts: [
+      {
+        status: "firing",
+        labels: { alertname: "HighHttpErrorRate", severity: "high" },
+        annotations: { summary: "High HTTP error rate", description: "5xx errors exceed 5%" },
+        startsAt: new Date().toISOString(),
+      },
+    ],
+  };
+
+  const webhookFiring = await request("/api/monitoring/alerts/webhook", {
+    method: "POST",
+    body: JSON.stringify(alertPayload),
+  });
+  assert.equal(webhookFiring.status, 200);
+  assert.equal(webhookFiring.body.incidents_created, 1);
+
+  // Verify created incident in DB
+  const alertInc = db.prepare("SELECT * FROM incidents WHERE title LIKE '%High HTTP error rate%' AND status != 'resolved'").get();
+  assert.ok(alertInc);
+  assert.equal(alertInc.severity, "high");
+
+  // Fire resolved alert
+  alertPayload.alerts[0].status = "resolved";
+  const webhookResolved = await request("/api/monitoring/alerts/webhook", {
+    method: "POST",
+    body: JSON.stringify(alertPayload),
+  });
+  assert.equal(webhookResolved.status, 200);
+  assert.equal(webhookResolved.body.incidents_resolved, 1);
+
+  // Verify incident marked as resolved
+  const resolvedInc = db.prepare("SELECT * FROM incidents WHERE id=?").get(alertInc.id);
+  assert.equal(resolvedInc.status, "resolved");
+
+  // 6. Validate configuration files exist and have valid syntax
+  const promConfigContent = fs.readFileSync(path.join(__dirname, "../monitoring/prometheus/prometheus.yml"), "utf8");
+  assert.ok(promConfigContent.includes("scrape_configs"));
+  assert.ok(promConfigContent.includes("flowforge"));
+
+  const dashboardContent = JSON.parse(fs.readFileSync(path.join(__dirname, "../monitoring/grafana/dashboards/flowforge-overview.json"), "utf8"));
+  assert.equal(dashboardContent.uid, "flowforge-devops-overview");
+  assert.ok(dashboardContent.panels.length >= 10);
 });

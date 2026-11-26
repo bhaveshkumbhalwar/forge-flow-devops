@@ -1,12 +1,13 @@
 const express = require("express");
 const os = require("os");
-const { execSync } = require("child_process");
+const fs = require("fs");
 const db = require("../db");
+const { getDockerEngineInfo } = require("../docker");
 
 const router = express.Router();
 
 // Infrastructure overview
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
   const infra = {
     server: {
       hostname: os.hostname(),
@@ -20,49 +21,24 @@ router.get("/", (req, res) => {
       free_memory_gb: parseFloat((os.freemem() / 1024 / 1024 / 1024).toFixed(1)),
       uptime_hours: parseFloat((os.uptime() / 3600).toFixed(1)),
     },
-    docker: { available: false, version: null, containers_running: 0, containers_total: 0 },
+    docker: await getDockerEngineInfo(),
     node: { version: process.version, pid: process.pid },
     database: { type: "SQLite", status: "connected" },
     services: [],
     terraform: { available: false, version: null },
   };
 
-  // Check Docker
+  // Check disk usage safely using statfs if supported, or fallback
   try {
-    const dockerVersion = execSync("docker --version", { timeout: 5000, encoding: "utf8" }).trim();
-    infra.docker.available = true;
-    infra.docker.version = dockerVersion;
-    try {
-      const psOutput = execSync("docker ps -q", { timeout: 5000, encoding: "utf8" });
-      infra.docker.containers_running = psOutput.trim().split("\n").filter(Boolean).length;
-      const psAllOutput = execSync("docker ps -aq", { timeout: 5000, encoding: "utf8" });
-      infra.docker.containers_total = psAllOutput.trim().split("\n").filter(Boolean).length;
-    } catch {}
-  } catch {}
-
-  // Check Terraform
-  try {
-    const tfVersion = execSync("terraform --version -json", { timeout: 5000, encoding: "utf8" });
-    const tfInfo = JSON.parse(tfVersion);
-    infra.terraform.available = true;
-    infra.terraform.version = tfInfo.terraform_version;
-  } catch {
-    try {
-      const tfVersion = execSync("terraform --version", { timeout: 5000, encoding: "utf8" });
-      infra.terraform.available = true;
-      infra.terraform.version = tfVersion.trim().split("\n")[0];
-    } catch {}
-  }
-
-  // Check disk usage
-  try {
-    const dfOutput = execSync("df -h / | tail -1", { timeout: 5000, encoding: "utf8" });
-    const parts = dfOutput.trim().split(/\s+/);
-    if (parts.length >= 5) {
-      infra.server.disk_total = parts[1];
-      infra.server.disk_used = parts[2];
-      infra.server.disk_available = parts[3];
-      infra.server.disk_usage_percent = parts[4];
+    if (fs.statfsSync) {
+      const stat = fs.statfsSync("/");
+      const total = stat.blocks * stat.bsize;
+      const free = stat.bfree * stat.bsize;
+      const used = total - free;
+      infra.server.disk_total = `${(total / 1024 / 1024 / 1024).toFixed(1)}G`;
+      infra.server.disk_used = `${(used / 1024 / 1024 / 1024).toFixed(1)}G`;
+      infra.server.disk_available = `${(free / 1024 / 1024 / 1024).toFixed(1)}G`;
+      infra.server.disk_usage_percent = `${Math.round((used / total) * 100)}%`;
     }
   } catch {}
 

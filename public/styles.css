@@ -307,6 +307,21 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
   border: 1px solid rgba(255,255,255,.08);
   border-radius: 10px;
   padding: 10px 12px;
+  cursor: pointer;
+  transition: all .15s ease;
+  user-select: none;
+}
+.system-status:hover {
+  background: rgba(255,255,255,.12);
+  border-color: rgba(255,255,255,.18);
+  transform: translateY(-1px);
+}
+.system-status:active {
+  transform: translateY(0);
+}
+.system-status:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 .live-dot {
   width: 8px;

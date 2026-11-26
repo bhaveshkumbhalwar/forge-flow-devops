@@ -91,6 +91,34 @@ async function refreshAll() {
   populateProjects();
   $("#nav-task-count").textContent = state.tasks.filter(t => t.status !== "done").length;
   if (o.stats) $("#nav-incident-count").textContent = o.stats.activeIncidents || 0;
+  updateSidebarSystemStatus();
+}
+
+async function updateSidebarSystemStatus() {
+  const dot = document.querySelector(".system-status .live-dot");
+  const strong = document.querySelector(".system-status strong");
+  const small = document.querySelector(".system-status small");
+  if (!dot || !strong) return;
+
+  try {
+    const res = await fetch("/api/health");
+    if (res.ok) {
+      dot.style.background = "var(--success)";
+      dot.style.boxShadow = "0 0 0 4px rgba(16,185,129,.18)";
+      strong.textContent = "All systems operational";
+      if (small) small.textContent = "FlowForge services";
+    } else {
+      dot.style.background = "var(--warn)";
+      dot.style.boxShadow = "0 0 0 4px rgba(245,158,11,.18)";
+      strong.textContent = "System degraded";
+      if (small) small.textContent = "Click to inspect";
+    }
+  } catch {
+    dot.style.background = "var(--danger)";
+    dot.style.boxShadow = "0 0 0 4px rgba(239,68,68,.18)";
+    strong.textContent = "Service unreachable";
+    if (small) small.textContent = "Click to inspect";
+  }
 }
 
 /* ── View routing ─────────────────────────────────────────────────────── */
@@ -117,6 +145,20 @@ function renderCurrentView() {
 }
 
 document.querySelectorAll(".nav-item[data-view]").forEach(b => b.onclick = () => setView(b.dataset.view));
+
+const sidebarStatus = document.querySelector(".system-status");
+if (sidebarStatus) {
+  sidebarStatus.setAttribute("role", "button");
+  sidebarStatus.setAttribute("tabindex", "0");
+  sidebarStatus.setAttribute("title", "Click to view System Monitoring & Health Probes");
+  sidebarStatus.onclick = () => setView("monitoring");
+  sidebarStatus.onkeydown = (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      setView("monitoring");
+    }
+  };
+}
 
 /* ── Overview ─────────────────────────────────────────────────────────── */
 function renderOverview(el) {
@@ -773,79 +815,300 @@ async function renderDeploymentsPage(el) {
 }
 
 /* ── Containers page ──────────────────────────────────────────────────── */
+let isContainersLoading = false;
+
 async function renderContainersPage(el) {
-  el.innerHTML = `<div class="welcome-row"><div><p class="eyebrow">DOCKER</p><h1>Containers<span class="orange">.</span></h1><p class="muted">Manage your Docker containers.</p></div>
-    <button class="btn secondary" id="ct-refresh">↻ Refresh</button></div><div id="ct-list"><div class="loading">Loading containers…</div></div>`;
-  document.getElementById("ct-refresh").onclick = () => renderContainersPage(el);
+  if (isContainersLoading) return;
+
+  el.innerHTML = `
+    <div class="welcome-row">
+      <div>
+        <p class="eyebrow">DOCKER ENGINE</p>
+        <h1>Containers<span class="orange">.</span></h1>
+        <p class="muted">Manage and monitor your Docker containers in real-time.</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn secondary" id="ct-refresh">↻ Refresh</button>
+      </div>
+    </div>
+    <div id="ct-list"><div class="loading">Loading containers…</div></div>`;
+
+  const refreshBtn = document.getElementById("ct-refresh");
+  refreshBtn.onclick = () => renderContainersPage(el);
+
+  isContainersLoading = true;
+  refreshBtn.disabled = true;
+  refreshBtn.textContent = "Loading…";
+
   try {
     const data = await api("/api/containers");
+    isContainersLoading = false;
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = "↻ Refresh";
+
     const list = document.getElementById("ct-list");
+    if (!list || state.view !== "containers") return;
+
     if (!data.available) {
-      list.innerHTML = `<div class="panel" style="text-align:center;padding:32px;">
-        <h3>Docker Not Available</h3><p class="muted">Docker Desktop is not running or not installed.</p>
-        <p class="muted" style="font-size:12px;">Start Docker Desktop and refresh this page.</p></div>`;
+      list.innerHTML = `
+        <div class="panel" style="text-align:center;padding:36px;">
+          <div style="font-size:32px;margin-bottom:8px;">🐳</div>
+          <h3 style="margin:0 0 6px;">Docker Engine Not Connected</h3>
+          <p class="muted" style="margin:0 0 16px;max-width:520px;margin-left:auto;margin-right:auto;font-size:13px;line-height:1.5;">
+            ${esc(data.message || "Docker daemon is not running or the Docker socket is not accessible.")}
+          </p>
+          <button class="btn secondary" id="ct-retry-btn">↻ Retry Connection</button>
+          <div style="margin-top:20px;padding:12px 16px;background:var(--panel-soft);border:1px solid var(--line);border-radius:8px;max-width:540px;margin-left:auto;margin-right:auto;text-align:left;font-size:12px;line-height:1.6;">
+            <strong>Setup & Configuration:</strong><br>
+            • <strong>Local Development:</strong> Start Docker Desktop on your machine.<br>
+            • <strong>Docker Compose:</strong> If FlowForge is running inside a container, verify that <code>/var/run/docker.sock</code> is mounted in <code>docker-compose.yml</code>.<br>
+            • Calls fail instantly (&lt;10ms) without freezing other pages when Docker is stopped.
+          </div>
+        </div>`;
+      document.getElementById("ct-retry-btn").onclick = () => renderContainersPage(el);
       return;
     }
-    if (!data.containers.length) { list.innerHTML = emptyState("No containers", "No Docker containers found on this machine."); return; }
-    list.innerHTML = `<div class="panel board-panel"><table class="task-table"><thead><tr><th>NAME</th><th>IMAGE</th><th>STATUS</th><th>CPU</th><th>MEMORY</th><th>PORTS</th><th></th></tr></thead><tbody>
-      ${data.containers.map(c => `<tr><td><strong>${esc(c.name)}</strong><br><code style="font-size:10px;">${esc(c.id.slice(0, 12))}</code></td>
-        <td><small>${esc(c.image)}</small></td>
-        <td>${statusBadge(c.state || "unknown", c.state || "unknown")}</td>
-        <td><small>${c.stats?.cpu || "—"}</small></td><td><small>${c.stats?.memory || "—"}</small></td>
-        <td><small class="muted">${esc(c.ports || "—")}</small></td>
-        <td><div class="row-actions">
-          ${c.state === "running" ? `<button class="btn secondary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="stop">Stop</button>
-            <button class="btn secondary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="restart">Restart</button>` :
-            `<button class="btn primary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="start">Start</button>`}
-          <button class="text-button" data-ct-logs="${c.id}">Logs</button>
-        </div></td></tr>
-        <tr class="hidden" id="ct-logs-${c.id}"><td colspan="7"><pre class="stage-logs" style="max-height:200px;overflow:auto;"></pre></td></tr>
-      `).join("")}</tbody></table></div>`;
+
+    if (!data.containers || !data.containers.length) {
+      list.innerHTML = `
+        <div class="panel" style="text-align:center;padding:36px;">
+          <h3 style="margin:0 0 6px;">No Containers Found</h3>
+          <p class="muted" style="margin:0;">No running or stopped Docker containers were discovered on this engine.</p>
+        </div>`;
+      return;
+    }
+
+    const runningCount = data.containers.filter(c => c.state === "running").length;
+    const totalCount = data.containers.length;
+
+    list.innerHTML = `
+      <div class="panel board-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <strong>Containers</strong>
+            <span class="status-badge status-green">${runningCount} running</span>
+            <span class="status-badge status-gray">${totalCount} total</span>
+          </div>
+        </div>
+        <table class="task-table">
+          <thead>
+            <tr>
+              <th>NAME</th>
+              <th>IMAGE</th>
+              <th>STATUS</th>
+              <th>PORTS</th>
+              <th>CREATED</th>
+              <th>ACTIONS</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${data.containers.map(c => `
+              <tr>
+                <td>
+                  <strong>${esc(c.name)}</strong><br>
+                  <code style="font-size:10px;">${esc(c.id.slice(0, 12))}</code>
+                </td>
+                <td><small>${esc(c.image)}</small></td>
+                <td>${statusBadge(c.state || "unknown", c.status || c.state || "unknown")}</td>
+                <td><small class="muted">${esc(c.ports || "—")}</small></td>
+                <td><small class="muted">${timeAgo(c.created)}</small></td>
+                <td>
+                  <div class="row-actions">
+                    ${c.state === "running" ? `
+                      <button class="btn secondary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="stop">Stop</button>
+                      <button class="btn secondary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="restart">Restart</button>
+                    ` : `
+                      <button class="btn primary" style="font-size:11px;padding:3px 8px;" data-ct-action="${c.id}" data-action="start">Start</button>
+                    `}
+                    <button class="text-button" data-ct-logs="${c.id}">Logs</button>
+                  </div>
+                </td>
+              </tr>
+              <tr class="hidden" id="ct-logs-${c.id}">
+                <td colspan="6">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+                    <strong style="font-size:12px;">Container Logs (${esc(c.name)}):</strong>
+                    <button class="text-button" data-close-logs="${c.id}">Hide</button>
+                  </div>
+                  <pre class="stage-logs" style="max-height:220px;overflow:auto;"><div class="loading">Fetching logs…</div></pre>
+                </td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>`;
+
     list.querySelectorAll("[data-ct-action]").forEach(b => b.onclick = async () => {
-      try { await api(`/api/containers/${b.dataset.ctAction}/${b.dataset.action}`, { method: "POST" }); toast(`Container ${b.dataset.action}ed.`); renderCurrentView(); } catch (e) { toast(e.message, true); }
-    });
-    list.querySelectorAll("[data-ct-logs]").forEach(b => b.onclick = async () => {
-      const row = document.getElementById(`ct-logs-${b.dataset.ctLogs}`);
-      row.classList.toggle("hidden");
-      if (!row.classList.contains("hidden")) {
-        try { const data = await api(`/api/containers/${b.dataset.ctLogs}/logs`); row.querySelector("pre").textContent = data.logs || "No logs available."; } catch (e) { row.querySelector("pre").textContent = e.message; }
+      const action = b.dataset.action;
+      const id = b.dataset.ctAction;
+      b.disabled = true;
+      b.textContent = `${action}ing…`;
+      try {
+        await api(`/api/containers/${id}/${action}`, { method: "POST" });
+        toast(`Container ${action}ed successfully.`);
+        renderContainersPage(el);
+      } catch (e) {
+        toast(e.message, true);
+        b.disabled = false;
+        b.textContent = action;
       }
     });
-  } catch (e) { document.getElementById("ct-list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+
+    list.querySelectorAll("[data-ct-logs]").forEach(b => b.onclick = async () => {
+      const row = document.getElementById(`ct-logs-${b.dataset.ctLogs}`);
+      if (!row) return;
+      row.classList.toggle("hidden");
+      if (!row.classList.contains("hidden")) {
+        try {
+          const res = await api(`/api/containers/${b.dataset.ctLogs}/logs?tail=100`);
+          row.querySelector("pre").textContent = res.logs || "No logs recorded.";
+        } catch (e) {
+          row.querySelector("pre").textContent = e.message;
+        }
+      }
+    });
+
+    list.querySelectorAll("[data-close-logs]").forEach(b => b.onclick = () => {
+      const row = document.getElementById(`ct-logs-${b.dataset.closeLogs}`);
+      if (row) row.classList.add("hidden");
+    });
+  } catch (e) {
+    isContainersLoading = false;
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = "↻ Refresh";
+    const list = document.getElementById("ct-list");
+    if (list) list.innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
 }
 
 /* ── Monitoring page ──────────────────────────────────────────────────── */
+let monAutoRefreshTimer = null;
+
 async function renderMonitoringPage(el) {
-  el.innerHTML = `<div class="welcome-row"><div><p class="eyebrow">OBSERVABILITY</p><h1>Monitoring<span class="orange">.</span></h1><p class="muted">System health and performance metrics.</p></div>
-    <button class="btn secondary" id="mon-refresh">↻ Refresh</button></div><div id="mon-content"><div class="loading">Loading metrics…</div></div>`;
+  el.innerHTML = `
+    <div class="welcome-row">
+      <div>
+        <p class="eyebrow">OBSERVABILITY & METRICS</p>
+        <h1>Monitoring<span class="orange">.</span></h1>
+        <p class="muted">Live Prometheus metrics, Grafana dashboards, and system observability.</p>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;">
+          <input type="checkbox" id="mon-auto-refresh"> Auto-refresh (10s)
+        </label>
+        <button class="btn secondary" id="mon-refresh">↻ Refresh</button>
+        <a id="mon-open-grafana" href="http://localhost:3001" target="_blank" rel="noreferrer" class="btn primary" style="display:inline-flex;align-items:center;gap:6px;">
+          <span>📊 Open Grafana Dashboard ↗</span>
+        </a>
+      </div>
+    </div>
+    <div id="mon-content"><div class="loading">Collecting metrics & service health…</div></div>`;
+
   document.getElementById("mon-refresh").onclick = () => renderMonitoringPage(el);
+
+  const autoCheckbox = document.getElementById("mon-auto-refresh");
+  if (autoCheckbox) {
+    autoCheckbox.onchange = (e) => {
+      clearInterval(monAutoRefreshTimer);
+      if (e.target.checked) {
+        monAutoRefreshTimer = setInterval(() => {
+          if (state.view === "monitoring") renderMonitoringPage(el);
+          else clearInterval(monAutoRefreshTimer);
+        }, 10000);
+      }
+    };
+  }
+
   try {
-    const [sys, checks] = await Promise.all([api("/api/monitoring/system"), api("/api/monitoring/health-checks")]);
+    const [sys, checks, grafanaInfo] = await Promise.all([
+      api("/api/monitoring/system"),
+      api("/api/monitoring/health-checks"),
+      api("/api/monitoring/grafana-info").catch(() => ({ url: "http://localhost:3001", available: false })),
+    ]);
+
+    const grafanaLink = document.getElementById("mon-open-grafana");
+    if (grafanaLink && grafanaInfo.url) {
+      grafanaLink.href = grafanaInfo.url;
+    }
+
+    const http = sys.http || { totalRequests: 0, errorRatePercent: 0, avgDurationMs: 0, requestsPerSecond: 0, clientErrors: 0, serverErrors: 0, successfulRequests: 0 };
     const c = document.getElementById("mon-content");
+
     c.innerHTML = `
       <div class="stats-grid">
         ${statCard("CPU Usage", sys.cpu.usage_percent + "%", "◉", sys.cpu.usage_percent > 80 ? "red-bg" : "blue-bg", `${sys.cpu.cores} cores · ${sys.cpu.model.split(" ").slice(0, 3).join(" ")}`)}
-        ${statCard("Memory", sys.memory.usage_percent + "%", "▤", sys.memory.usage_percent > 85 ? "red-bg" : "blue-bg", `${sys.memory.used_mb}MB / ${sys.memory.total_mb}MB`)}
-        ${statCard("Heap Used", sys.process.heap_used_mb + " MB", "⬡", "", `of ${sys.process.heap_total_mb}MB total`)}
-        ${statCard("Uptime", sys.process.uptime_formatted, "◷", "green-bg", `PID: Node ${sys.node.version}`)}
+        ${statCard("Memory Used", sys.memory.usage_percent + "%", "▤", sys.memory.usage_percent > 85 ? "red-bg" : "blue-bg", `${sys.memory.used_mb}MB / ${sys.memory.total_mb}MB`)}
+        ${statCard("HTTP Traffic", http.totalRequests, "⇄", "", `${http.requestsPerSecond}/sec · ${http.successfulRequests} ok`)}
+        ${statCard("HTTP Latency", http.avgDurationMs + " ms", "◷", http.avgDurationMs > 500 ? "red-bg" : "green-bg", `Avg response duration`)}
+        ${statCard("HTTP Error Rate", http.errorRatePercent + "%", "✕", http.errorRatePercent > 5 ? "red-bg" : "green-bg", `${http.clientErrors + http.serverErrors} errors`)}
+        ${statCard("Process Uptime", sys.process.uptime_formatted, "▲", "green-bg", `Node ${sys.node.version} · PID Heap: ${sys.process.heap_used_mb}MB`)}
       </div>
-      <div class="content-grid">
-        <div class="panel"><h3 style="margin:0 0 12px;">Health Checks</h3>
-          ${checks.checks.map(h => `<div class="health-check-item">
-            <span class="live-dot" style="${h.status === "healthy" ? "" : "background:var(--danger);box-shadow:0 0 0 4px rgba(239,68,68,.18);"}"></span>
-            <div><strong>${esc(h.name)}</strong> ${statusBadge(h.status, h.status)}<br>
-            <small class="muted">Response: ${h.response_time_ms}ms · ${timeAgo(h.last_check)}</small>
-            ${h.error ? `<br><small style="color:var(--danger);">${esc(h.error)}</small>` : ""}</div>
-          </div>`).join("")}</div>
-        <div class="panel"><h3 style="margin:0 0 12px;">System Info</h3>
-          <div class="info-grid">
-            <div><small class="muted">Hostname</small><br><strong>${esc(sys.os.hostname)}</strong></div>
-            <div><small class="muted">Platform</small><br><strong>${esc(sys.os.platform)} (${esc(sys.os.arch)})</strong></div>
-            <div><small class="muted">OS</small><br><strong>${esc(sys.os.type)} ${esc(sys.os.release)}</strong></div>
-            <div><small class="muted">Node.js</small><br><strong>${esc(sys.node.version)}</strong></div>
-          </div></div>
+
+      <div class="content-grid" style="margin-top:16px;">
+        <!-- Health Checks Panel -->
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;">Service Health Checks</h3>
+            <span class="status-badge status-green">Live probes</span>
+          </div>
+          ${checks.checks.map(h => `
+            <div class="health-check-item">
+              <span class="live-dot" style="${h.status === "healthy" ? "" : h.status === "unavailable" ? "background:var(--muted);box-shadow:none;" : "background:var(--danger);box-shadow:0 0 0 4px rgba(239,68,68,.18);"}"></span>
+              <div style="flex:1;">
+                <div style="display:flex;justify-content:space-between;align-items:center;">
+                  <strong>${esc(h.name)}</strong>
+                  ${statusBadge(h.status, h.status)}
+                </div>
+                <small class="muted">${h.details || ""} ${h.response_time_ms ? `· ${h.response_time_ms}ms` : ""}</small>
+                ${h.error ? `<br><small style="color:var(--danger);">${esc(h.error)}</small>` : ""}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+
+        <!-- Prometheus & Grafana Quick Connect -->
+        <div class="panel">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <h3 style="margin:0;">Prometheus & Grafana Stack</h3>
+            <span class="status-badge status-blue">v${esc(sys.node.version)}</span>
+          </div>
+          <div style="font-size:13px;line-height:1.6;">
+            <div style="padding:10px 12px;background:var(--panel-soft);border:1px solid var(--line);border-radius:8px;margin-bottom:10px;">
+              <strong>Scrape Endpoint:</strong> <a href="/api/metrics" target="_blank" style="color:var(--accent);font-family:monospace;">/api/metrics ↗</a><br>
+              <small class="muted">Scraped by Prometheus every 15s via <code>prom-client</code>.</small>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+              <a href="http://localhost:9090" target="_blank" rel="noreferrer" class="btn secondary" style="text-align:center;font-size:12px;text-decoration:none;">
+                Prometheus UI (9090) ↗
+              </a>
+              <a href="${esc(grafanaInfo.url)}" target="_blank" rel="noreferrer" class="btn primary" style="text-align:center;font-size:12px;text-decoration:none;">
+                Grafana Dashboard (3001) ↗
+              </a>
+            </div>
+            <h4 style="margin:8px 0 4px;font-size:12px;">Sample PromQL Queries:</h4>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              <code style="font-size:11px;padding:4px 8px;">rate(http_requests_total[5m])</code>
+              <code style="font-size:11px;padding:4px 8px;">histogram_quantile(0.95, sum(rate(http_request_duration_seconds_bucket[5m])) by (le))</code>
+              <code style="font-size:11px;padding:4px 8px;">flowforge_memory_rss_bytes / 1024 / 1024</code>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px;">
+        <h3 style="margin:0 0 12px;">Host & Infrastructure Details</h3>
+        <div class="info-grid">
+          <div><small class="muted">Hostname</small><br><strong>${esc(sys.os.hostname)}</strong></div>
+          <div><small class="muted">Platform</small><br><strong>${esc(sys.os.platform)} (${esc(sys.os.arch)})</strong></div>
+          <div><small class="muted">OS Release</small><br><strong>${esc(sys.os.type)} ${esc(sys.os.release)}</strong></div>
+          <div><small class="muted">Node Runtime</small><br><strong>${esc(sys.node.version)}</strong></div>
+          <div><small class="muted">CPU Cores</small><br><strong>${sys.cpu.cores} cores</strong></div>
+          <div><small class="muted">Total RAM</small><br><strong>${sys.memory.total_mb} MB</strong></div>
+        </div>
       </div>`;
-  } catch (e) { document.getElementById("mon-content").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) {
+    document.getElementById("mon-content").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
 }
 
 /* ── Incidents page ───────────────────────────────────────────────────── */
